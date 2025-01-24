@@ -1,0 +1,5 @@
+services:
+  db:
+    image: ravendb/ravendb:ubuntu-latest
+    ports:
+      - 8080:8080 
