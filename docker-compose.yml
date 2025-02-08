@@ -1,5 +1,18 @@
 services:
-  db:
-    image: ravendb/ravendb:ubuntu-latest
+  postgres:
+    image: postgres:16-alpine
     ports:
-      - 8080:8080 
+      - 5432:5432
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_USER: postgres
+      POSTGRES_DB: postgres
+      POSTGRES_INITDB_ARGS: '--encoding=UTF-8 --lc-collate=C --lc-ctype=C'
+
+  repeater:
+    build:
+      context: .
+      target: final
+      dockerfile: Dockerfile
+    env_file: .env
+
