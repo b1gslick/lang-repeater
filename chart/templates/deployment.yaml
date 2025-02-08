@@ -44,6 +44,8 @@ spec:
                   key: {{ .Values.env.postgres.db_pass.key }}
             - name: POSTGRES_HOST
               value: "{{ .Values.env.postgres.host }}"
+            - name: POSTGRES_USER
+              value: "{{ .Values.env.postgres.user }}"
             - name: POSTGRES_PORT
               value: "{{ .Values.env.postgres.port }}"
             - name: POSTGRES_DATABASE_NAME

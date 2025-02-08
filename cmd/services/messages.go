@@ -177,8 +177,14 @@ func Quiz(bot *tgbotapi.BotAPI, update *tgbotapi.CallbackQuery, state *utils.Sta
 	state.Phase = utils.QUIZ
 	msg := tgbotapi.NewMessage(update.Message.Chat.ID, fmt.Sprintf("Start test with %v word", times))
 
-	quizWord := GetWordForQuiz(state.Current, times, update.Message.Chat.UserName)
-	if len(quizWord) < 1 {
+	times_i, err := strconv.Atoi(times)
+	if err != nil {
+		panic(err)
+	}
+
+	quizWord := GetWordForQuiz(state.Current, times_i, update.Message.Chat.UserName)
+
+	if len(quizWord) < times_i {
 		msg = tgbotapi.NewMessage(update.Message.Chat.ID, fmt.Sprintf("Not enough words for train %s times", times))
 		if _, err := bot.Send(msg); err != nil {
 			panic(err)
@@ -238,23 +244,19 @@ func finalMessage(update *tgbotapi.CallbackQuery, result *utils.Result) tgbotapi
 	return msg
 }
 
-func GetWordForQuiz(lang string, number string, user string) []utils.QuizWord {
+func GetWordForQuiz(lang string, number int, user string) []utils.QuizWord {
 	var quizWord []utils.QuizWord
 	wordForQuzi, err := repository.GetAllWordsByLang(lang, user)
+	fmt.Printf("Here, len wordForQuzi %v", len(wordForQuzi))
 	if err != nil {
 		panic(err)
 	}
-	if len(wordForQuzi) < 1 {
+	if len(wordForQuzi) < number {
 		return []utils.QuizWord{}
 	}
 	rand.Shuffle(len(wordForQuzi), func(i, j int) { wordForQuzi[i], wordForQuzi[j] = wordForQuzi[j], wordForQuzi[i] })
 
-	times_i, err := strconv.Atoi(number)
-	if err != nil {
-		panic(err)
-	}
-
-	for i := 0; i < min(len(wordForQuzi), times_i); i++ {
+	for i := 0; i < min(len(wordForQuzi), number); i++ {
 		vars := []string{}
 		for j := 0; j < 3; j++ {
 			randId := rand.Intn(len(wordForQuzi))
