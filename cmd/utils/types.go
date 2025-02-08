@@ -2,7 +2,6 @@ package utils
 
 import (
 	"fmt"
-	"repeater/cmd/models"
 )
 
 type phase string
@@ -18,20 +17,24 @@ const (
 )
 
 type State struct {
-	Langs      []string
-	Current    string
-	Phase      phase
-	TrainWords []models.Message
+	Langs   []string
+	Current string
+	Phase   phase
+	Quizs   []QuizWord
+	Result  Result
+}
+
+type Result struct {
+	CurrentIndex  int
+	CurrWord      QuizWord
+	WrongWords    []QuizWord
+	CorrectAnswer int
 }
 
 type QuizWord struct {
 	Word     string
 	Answer   string
 	Variants []string
-}
-
-type QuizSet struct {
-	words []QuizWord
 }
 
 type BotError struct {

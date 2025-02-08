@@ -2,9 +2,12 @@ package services
 
 import (
 	"fmt"
+	"math/rand"
 	"repeater/cmd/keyboards"
 	"repeater/cmd/utils"
 	"repeater/pkg/repository"
+	"slices"
+	"strconv"
 	"strings"
 
 	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
@@ -12,10 +15,9 @@ import (
 
 func Start(bot *tgbotapi.BotAPI, update tgbotapi.Update, state *utils.State) {
 	state.Phase = utils.START
-	text := "Hi, I'm repeater bot, you can add languages, and and word = translate, and then train it!"
+	text := "Hi, I'm repeater bot!\n\nYou can add languages with /add_languages\n\nFor use languages choose /set_language command\n\nAdd word /add_word command with word=translate pattern\n\nTrain word with /train_word <number> command"
 	msg := tgbotapi.NewMessage(update.Message.Chat.ID, text)
-	fmt.Printf("get all langs is %v\n", repository.GetAllLangs())
-	state.Langs = repository.GetAllLangs()
+	state.Langs = repository.GetAllLangs(update.Message.Chat.UserName)
 	msg.ReplyMarkup = keyboards.CmdKeyboard()
 	if _, err := bot.Send(msg); err != nil {
 		panic(err)
@@ -23,6 +25,10 @@ func Start(bot *tgbotapi.BotAPI, update tgbotapi.Update, state *utils.State) {
 }
 
 func AddLanguages(bot *tgbotapi.BotAPI, update tgbotapi.Update, langs *utils.State) {
+	msg := tgbotapi.NewMessage(update.Message.Chat.ID, "Please add a language")
+	if _, err := bot.Send(msg); err != nil {
+		panic(err)
+	}
 	langs.Phase = utils.LANG
 }
 
@@ -30,14 +36,34 @@ func SetLanguages(bot *tgbotapi.BotAPI, update tgbotapi.Update, langs *utils.Sta
 	langs.Phase = utils.SET
 	text := "Pleas choose languages"
 	msg := tgbotapi.NewMessage(update.Message.Chat.ID, text)
+	if (len(langs.Langs)) < 1 {
+		msg = tgbotapi.NewMessage(update.Message.Chat.ID, "Can't set languages, list is empty")
+		if _, err := bot.Send(msg); err != nil {
+			panic(err)
+		}
+		langs.Phase = utils.MESSAGE
+		return
+	}
 	msg.ReplyMarkup = keyboards.LangKeyboard(langs.Langs)
 	if _, err := bot.Send(msg); err != nil {
 		panic(err)
 	}
 }
 
+func SetLanguagesCallback(bot *tgbotapi.BotAPI, update tgbotapi.Update, state *utils.State) {
+	incomeMsg := update.Message.Text
+	if slices.Contains(state.Langs, incomeMsg) {
+		state.Current = incomeMsg
+	}
+	state.Phase = "message"
+	msg := tgbotapi.NewMessage(update.Message.Chat.ID, fmt.Sprintf("Your choice is %s", incomeMsg))
+	msg.ReplyMarkup = keyboards.CmdKeyboard()
+	if _, err := bot.Send(msg); err != nil {
+		panic(err)
+	}
+}
+
 func SetMessageCallback(bot *tgbotapi.BotAPI, update tgbotapi.Update, state *utils.State) {
-	fmt.Printf("current lang is %s", state.Current)
 	if len(state.Current) < 1 {
 		msg := tgbotapi.NewMessage(update.Message.Chat.ID, "Languages not set")
 		if _, err := bot.Send(msg); err != nil {
@@ -48,7 +74,7 @@ func SetMessageCallback(bot *tgbotapi.BotAPI, update tgbotapi.Update, state *uti
 	}
 	text := "Word successfully added"
 
-	err := repository.AddWord(update, state.Current)
+	err := repository.AddWord(update, state.Current, update.Message.From.UserName)
 	if err != nil {
 		text = err.Error()
 	}
@@ -68,7 +94,7 @@ func AddLanguagesCallback(bot *tgbotapi.BotAPI, update tgbotapi.Update, state *u
 
 	text := fmt.Sprintf("Languages %s successfully added", lang)
 
-	err := repository.AddLanguages(lang)
+	err := repository.AddLanguages(lang, update.Message.From.UserName)
 	if err != nil {
 		text = err.Error()
 	}
@@ -80,7 +106,34 @@ func AddLanguagesCallback(bot *tgbotapi.BotAPI, update tgbotapi.Update, state *u
 }
 
 func AddWord(bot *tgbotapi.BotAPI, update tgbotapi.Update, state *utils.State) {
+	msg := tgbotapi.NewMessage(update.Message.Chat.ID, "Add word with WORD=TRANSLATE pattern")
+	if _, err := bot.Send(msg); err != nil {
+		panic(err)
+	}
 	state.Phase = utils.MESSAGE
+}
+
+func DeleteWord(bot *tgbotapi.BotAPI, update tgbotapi.Update, state *utils.State) {
+	raw := strings.Split(update.Message.Text, " ")
+
+	var msg tgbotapi.MessageConfig
+	if len(raw) <= 1 {
+		msg = tgbotapi.NewMessage(update.Message.Chat.ID, "For delete word write /delete_word <word>")
+		if _, err := bot.Send(msg); err != nil {
+			panic(err)
+		}
+		return
+	}
+
+	msg = tgbotapi.NewMessage(update.Message.Chat.ID, fmt.Sprintf("Deleted word %s", raw[1]))
+	err := repository.DeleteWord(raw[1], update.Message.Chat.UserName)
+	if err != nil {
+		msg = tgbotapi.NewMessage(update.Message.Chat.ID, fmt.Sprintf("Can't delete word %s with error %v", raw[1], err))
+	}
+
+	if _, err := bot.Send(msg); err != nil {
+		panic(err)
+	}
 }
 
 func SetTrain(bot *tgbotapi.BotAPI, update tgbotapi.Update, state *utils.State) {
@@ -114,29 +167,110 @@ func SetTrain(bot *tgbotapi.BotAPI, update tgbotapi.Update, state *utils.State) 
 	}
 	keyboard := tgbotapi.InlineKeyboardMarkup{InlineKeyboard: rows}
 	msg.ReplyMarkup = keyboard
+	state.Phase = utils.QUIZ
 	if _, err := bot.Send(msg); err != nil {
 		panic(err)
 	}
-	state.Phase = utils.QUIZ
 }
 
 func Quiz(bot *tgbotapi.BotAPI, update *tgbotapi.CallbackQuery, state *utils.State, times string) {
 	state.Phase = utils.QUIZ
-	msg := tgbotapi.NewMessage(update.Message.Chat.ID, "notest")
-	fmt.Printf("%s ", times)
+	msg := tgbotapi.NewMessage(update.Message.Chat.ID, fmt.Sprintf("Start test with %v word", times))
+
+	quizWord := GetWordForQuiz(state.Current, times, update.Message.Chat.UserName)
+	if len(quizWord) < 1 {
+		msg = tgbotapi.NewMessage(update.Message.Chat.ID, fmt.Sprintf("Not enough words for train %s times", times))
+		if _, err := bot.Send(msg); err != nil {
+			panic(err)
+		}
+		state.Phase = utils.MESSAGE
+		return
+	}
+
+	state.Quizs = quizWord
+	btnYes := tgbotapi.NewInlineKeyboardButtonData("Start?", "startedQuiz=yes")
+	btnNo := tgbotapi.NewInlineKeyboardButtonData("No", "startedQuiz=no")
+
+	var rows [][]tgbotapi.InlineKeyboardButton
+	rows = append(rows, tgbotapi.NewInlineKeyboardRow(btnYes, btnNo))
+	keyboard := tgbotapi.InlineKeyboardMarkup{InlineKeyboard: rows}
+	msg.ReplyMarkup = keyboard
 
 	if _, err := bot.Send(msg); err != nil {
 		panic(err)
 	}
 }
 
-func Challenge(bot *tgbotapi.BotAPI, update tgbotapi.Update, state *utils.State) {
-	state.Phase = utils.CHALLENGE
-	wordForLang, err := repository.GetAllWordsByLang(state.Current)
+func GoQuiz(bot *tgbotapi.BotAPI, update *tgbotapi.CallbackQuery, state *utils.State) {
+	if state.Result.CurrWord.Word == "" {
+		state.Result.CurrentIndex = 0
+	}
+	var msg tgbotapi.MessageConfig
+	if len(state.Quizs) <= state.Result.CurrentIndex {
+		msg = finalMessage(update, &state.Result)
+
+		state.Result = utils.Result{}
+
+		state.Phase = utils.MESSAGE
+		if _, err := bot.Send(msg); err != nil {
+			panic(err)
+		}
+		return
+	}
+	forQuiz := state.Quizs[state.Result.CurrentIndex]
+	state.Result.CurrentIndex += 1
+	state.Result.CurrWord = forQuiz
+	keyboard := keyboards.QuizKeyboard(forQuiz)
+	msg = tgbotapi.NewMessage(update.Message.Chat.ID, forQuiz.Word)
+	msg.ReplyMarkup = keyboard
+
+	if _, err := bot.Send(msg); err != nil {
+		panic(err)
+	}
+}
+
+func finalMessage(update *tgbotapi.CallbackQuery, result *utils.Result) tgbotapi.MessageConfig {
+	var unAnswered string
+	for _, word := range result.WrongWords {
+		unAnswered += fmt.Sprintf("\nWord: %s, Correct Answer is %s\n", word.Word, word.Answer)
+	}
+	msg := tgbotapi.NewMessage(update.Message.Chat.ID, fmt.Sprintf("Congrats! You finished quiz with correct word: %d\nWord with wrong answer: %s\n", result.CorrectAnswer, unAnswered))
+	return msg
+}
+
+func GetWordForQuiz(lang string, number string, user string) []utils.QuizWord {
+	var quizWord []utils.QuizWord
+	wordForQuzi, err := repository.GetAllWordsByLang(lang, user)
 	if err != nil {
 		panic(err)
 	}
-	for _, w := range wordForLang {
-		fmt.Printf("word is %v", w)
+	if len(wordForQuzi) < 1 {
+		return []utils.QuizWord{}
 	}
+	rand.Shuffle(len(wordForQuzi), func(i, j int) { wordForQuzi[i], wordForQuzi[j] = wordForQuzi[j], wordForQuzi[i] })
+
+	times_i, err := strconv.Atoi(number)
+	if err != nil {
+		panic(err)
+	}
+
+	for i := 0; i < min(len(wordForQuzi), times_i); i++ {
+		vars := []string{}
+		for j := 0; j < 3; j++ {
+			randId := rand.Intn(len(wordForQuzi))
+			if wordForQuzi[randId].Translate == wordForQuzi[i].Translate {
+				j--
+				continue
+			}
+			vars = append(vars, wordForQuzi[randId].Translate)
+		}
+
+		qw := utils.QuizWord{
+			Word:     wordForQuzi[i].Word,
+			Answer:   wordForQuzi[i].Translate,
+			Variants: vars,
+		}
+		quizWord = append(quizWord, qw)
+	}
+	return quizWord
 }

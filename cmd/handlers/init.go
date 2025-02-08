@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"repeater/cmd/utils"
+	"repeater/pkg/repository"
 
 	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
 )
@@ -11,8 +12,10 @@ func Init(bot *tgbotapi.BotAPI) {
 	u.Timeout = 60
 	updates := bot.GetUpdatesChan(u)
 	state := utils.State{}
-	// Loop through each update.
 	for update := range updates {
+		if update.Message != nil {
+			state.Langs = repository.GetAllLangs(update.Message.From.UserName)
+		}
 		if update.CallbackQuery != nil {
 			Callbacks(bot, update, &state)
 		} else if update.Message.IsCommand() {

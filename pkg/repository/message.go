@@ -10,12 +10,13 @@ import (
 	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
 )
 
-func AddWord(update tgbotapi.Update, lang string) error {
+func AddWord(update tgbotapi.Update, lang string, user string) error {
 	words := strings.Split(update.Message.Text, "=")
 	if len(words) < 2 {
 		return &utils.BotError{Err: errors.New("word is to short, need to use 'Word=Translate' pattern")}
 	}
 	message := models.Message{
+		Username:  user,
 		CreatedAt: time.Now(),
 		Lang:      lang,
 		Word:      words[0],
@@ -28,10 +29,10 @@ func AddWord(update tgbotapi.Update, lang string) error {
 	return nil
 }
 
-func GetAllLangs() []string {
+func GetAllLangs(user string) []string {
 	var all []string
 	var lang []models.Languages
-	result := DB.Find(&lang)
+	result := DB.Where("username = ?", user).Find(&lang)
 	if result.Error == nil {
 		for _, res := range lang {
 			all = append(all, res.Lang)
@@ -40,20 +41,28 @@ func GetAllLangs() []string {
 	return all
 }
 
-func GetAllWordsByLang(lang string) ([]models.Message, error) {
+func GetAllWordsByLang(lang string, user string) ([]models.Message, error) {
 	var word []models.Message
-	if result := DB.Where("Lang = ?", lang).Find(&word); result.Error != nil {
+	if result := DB.Where("username = ?", user).Where("lang = ?", lang).Find(&word); result.Error != nil {
 		return word, result.Error
 	}
 	return word, nil
 }
 
-func AddLanguages(lang string) error {
+func AddLanguages(lang string, user string) error {
 	l := models.Languages{
+		Username:  user,
 		CreatedAt: time.Now(),
 		Lang:      lang,
 	}
 	if result := DB.Create(&l); result.Error != nil {
+		return result.Error
+	}
+	return nil
+}
+
+func DeleteWord(word string, username string) error {
+	if result := DB.Where("username = ?", username).Where("word = ?", word).Delete(&models.Message{}); result.Error != nil {
 		return result.Error
 	}
 	return nil

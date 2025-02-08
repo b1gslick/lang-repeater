@@ -19,7 +19,7 @@ func Commands(bot *tgbotapi.BotAPI, update tgbotapi.Update, langs *utils.State) 
 		services.AddWord(bot, update, langs)
 	case "train":
 		services.SetTrain(bot, update, langs)
-	case "challenge":
-		services.Challenge(bot, update, langs)
+	case "delete_word":
+		services.DeleteWord(bot, update, langs)
 	}
 }
