@@ -247,20 +247,21 @@ func finalMessage(update *tgbotapi.CallbackQuery, result *utils.Result) tgbotapi
 func GetWordForQuiz(lang string, number int, user string) []utils.QuizWord {
 	var quizWord []utils.QuizWord
 	wordForQuzi, err := repository.GetAllWordsByLang(lang, user)
-	fmt.Printf("Here, len wordForQuzi %v", len(wordForQuzi))
 	if err != nil {
 		panic(err)
 	}
 	if len(wordForQuzi) < number {
 		return []utils.QuizWord{}
 	}
-	rand.Shuffle(len(wordForQuzi), func(i, j int) { wordForQuzi[i], wordForQuzi[j] = wordForQuzi[j], wordForQuzi[i] })
+	if len(wordForQuzi) > 1 {
+		rand.Shuffle(len(wordForQuzi), func(i, j int) { wordForQuzi[i], wordForQuzi[j] = wordForQuzi[j], wordForQuzi[i] })
+	}
 
 	for i := 0; i < min(len(wordForQuzi), number); i++ {
 		vars := []string{}
 		for j := 0; j < 3; j++ {
 			randId := rand.Intn(len(wordForQuzi))
-			if wordForQuzi[randId].Translate == wordForQuzi[i].Translate {
+			if wordForQuzi[randId].Translate == wordForQuzi[i].Translate && len(wordForQuzi) > 1 {
 				j--
 				continue
 			}
