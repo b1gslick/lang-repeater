@@ -1,0 +1,70 @@
+replicaCount: 1
+
+image:
+  repository: t1mon1106/lang-repeater
+  pullPolicy: IfNotPresent
+  # pullPolicy: Always
+  tag: main
+
+serviceAccount:
+  create: true
+  automount: true
+  annotations: {}
+  name: ""
+
+env:
+  tokenApi:
+    secretName: bot-api-repeater
+    key: token
+  postgres:
+    host: repeater-postgresql.repeater.svc.cluster.local
+    port: 5432
+    db_pass:
+      secretName: repeater-postgresql
+      key: postgres-password
+    db_name: postgres
+    user: postgres
+
+podAnnotations: {}
+podLabels: {}
+
+podSecurityContext: {}
+
+
+storageClass: local
+securityContext: {}
+
+service:
+  type: ClusterIP
+  port: 80
+
+
+resources: {}
+
+volumes: []
+
+volumeMounts: []
+
+nodeSelector:
+  kubernetes.io/hostname: big-node
+
+tolerations: []
+
+affinity: {}
+
+postgresql:
+  volumePermissions:
+    enabled: true
+ 
+  image:
+    pullPolicy: IfNotPresent
+
+  auth:
+    username: "postgres"
+    database: "postgres"
+
+  primary:
+    persistence:
+      volumeName: local-pv
+      storageClass: local-storage
+      enabled: true
