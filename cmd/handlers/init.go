@@ -18,7 +18,7 @@ func Init(bot *tgbotapi.BotAPI) {
 		}
 		if update.CallbackQuery != nil {
 			Callbacks(bot, update, &state)
-		} else if update.Message {
+		} else if update.Message != nil {
 			if update.Message.IsCommand() {
 				Commands(bot, update, &state)
 			}
