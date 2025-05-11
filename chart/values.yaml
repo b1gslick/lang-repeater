@@ -2,7 +2,7 @@ replicaCount: 1
 
 image:
   repository: t1mon1106/lang-repeater
-  pullPolicy: IfNotPresent
+  pullPolicy: Always
   tag: main
 
 serviceAccount:

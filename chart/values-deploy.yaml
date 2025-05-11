@@ -20,10 +20,10 @@ env:
     host: repeater-postgresql.repeater.svc.cluster.local
     port: 5432
     db_pass:
-      secretName: repeater-postgresql
+      secretName: bot-sql
       key: postgres-password
-    db_name: postgres
-    user: postgres
+    db_name: repeater
+    user: repeater
 
 podAnnotations: {}
 podLabels: {}
@@ -60,11 +60,23 @@ postgresql:
     pullPolicy: IfNotPresent
 
   auth:
-    username: "postgres"
-    database: "postgres"
+    existingSecret: bot-sql
+    username: repeater
+    database: repeater
 
   primary:
     persistence:
       volumeName: local-pv
       storageClass: local-storage
       enabled: true
+
+    resources:
+      requests:
+        cpu: 0.3
+        memory: 256Mi
+      limits:
+        cpu: 1.0
+        memory: 2048Mi
+
+  nodeSelector:
+    kubernetes.io/hostname: big-node
