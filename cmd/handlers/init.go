@@ -21,6 +21,8 @@ func Init(bot *tgbotapi.BotAPI) {
 		} else if update.Message != nil {
 			if update.Message.IsCommand() {
 				Commands(bot, update, &state)
+			} else {
+				Messages(bot, update, &state)
 			}
 		} else {
 			Messages(bot, update, &state)
