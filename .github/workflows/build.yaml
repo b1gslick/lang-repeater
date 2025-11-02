@@ -6,7 +6,9 @@ permissions:
   checks: write
   id-token: write
 
-on: [push]
+on:
+  - push
+  - workflow_dispatch
 
 jobs:
   push_to_registry:

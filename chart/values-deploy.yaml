@@ -2,8 +2,8 @@ replicaCount: 1
 
 image:
   repository: t1mon1106/lang-repeater
-  pullPolicy: IfNotPresent
-  # pullPolicy: Always
+  # pullPolicy: IfNotPresent
+  pullPolicy: Always
   tag: main
 
 serviceAccount:
@@ -60,9 +60,10 @@ postgresql:
     pullPolicy: IfNotPresent
 
   auth:
-    existingSecret: bot-sql
+    # existingSecret: bot-sql
     username: repeater
     database: repeater
+    password: repeater
 
   primary:
     persistence:
