@@ -16,7 +16,7 @@ env:
     secretName: bot-api-repeater
     key: token
   postgres:
-    host: http://repeater-postgress.repeater.svc.cluster.local:5432
+    host: http://repeater-postgres.repeater.svc.cluster.local:5432
     db_pass:
       secretName: repeater-postgresql
       key: postgres-password
@@ -33,7 +33,6 @@ service:
   type: ClusterIP
   port: 80
 
-
 resources: {}
 
 volumes: []
@@ -45,8 +44,3 @@ nodeSelector: {}
 tolerations: []
 
 affinity: {}
-
-postgresql:
-  auth:
-    username: "postgres"
-    database: "postgres"

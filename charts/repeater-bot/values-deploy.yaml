@@ -17,10 +17,10 @@ env:
     secretName: bot-api-repeater
     key: token
   postgres:
-    host: repeater-postgresql.repeater.svc.cluster.local
+    host: postgres.repeater.svc.cluster.local
     port: 5432
     db_pass:
-      secretName: bot-sql
+      secretName: repeater-postgresql
       key: postgres-password
     db_name: repeater
     user: repeater
@@ -30,14 +30,12 @@ podLabels: {}
 
 podSecurityContext: {}
 
-
 storageClass: local
 securityContext: {}
 
 service:
   type: ClusterIP
   port: 80
-
 
 resources: {}
 
@@ -52,32 +50,3 @@ tolerations: []
 
 affinity: {}
 
-postgresql:
-  volumePermissions:
-    enabled: true
- 
-  image:
-    pullPolicy: IfNotPresent
-
-  auth:
-    # existingSecret: bot-sql
-    username: repeater
-    database: repeater
-    password: repeater
-
-  primary:
-    persistence:
-      volumeName: local-pv
-      storageClass: local-storage
-      enabled: true
-
-    resources:
-      requests:
-        cpu: 0.3
-        memory: 256Mi
-      limits:
-        cpu: 1.0
-        memory: 2048Mi
-
-  nodeSelector:
-    kubernetes.io/hostname: big-node

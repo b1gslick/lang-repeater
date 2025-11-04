@@ -1,0 +1,51 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+spec:
+  serviceName: "postgres"
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "repeat.selectorLabels" . | nindent 6 }}
+      app: postgres
+  template:
+    metadata:
+      labels:
+        {{- include "repeat.labels" . | nindent 8 }}
+        app: postgres
+    spec:
+      containers:
+      - name: postgres
+        image: postgres:16 # You can change the version here
+        env:
+          - name: POSTGRES_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: {{ .Values.env.postgres.db_pass.secretName }}
+                key: {{ .Values.env.postgres.db_pass.key }}
+          - name: POSTGRES_HOST
+            value: "{{ .Values.env.postgres.host }}"
+          - name: POSTGRES_USER
+            value: "{{ .Values.env.postgres.user }}"
+          - name: POSTGRES_PORT
+            value: "{{ .Values.env.postgres.port }}"
+          - name: POSTGRES_DATABASE_NAME
+            value: "{{ .Values.env.postgres.db_name }}"
+        volumeMounts:
+          - name: postgres-data
+            mountPath: /var/lib/postgresql/data
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+  volumeClaimTemplates:
+  - metadata:
+        name: postgres-data
+    spec:
+        accessModes:
+              - ReadWriteOnce
+        resources:
+            requests:
+                storage: 20Gi
+        storageClassName: local-storage
