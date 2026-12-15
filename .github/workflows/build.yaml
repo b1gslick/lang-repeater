@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 25
     env:
-      IMAGE: t1mon1106/lang-repeater:sha-${{ github.sha }}
+      IMAGE: lang-repeater:${{ github.sha }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -23,8 +23,10 @@ jobs:
         run: docker run --rm --network none --entrypoint python "$IMAGE" -c 'import voice'
       - name: Report known image vulnerabilities
         run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.69.3 image --scanners vuln --severity HIGH,CRITICAL "$IMAGE"
-      - uses: docker/login-action@v3
+      - run: docker save "$IMAGE" -o lang-repeater-arm64.tar
+      - uses: actions/upload-artifact@v4
         with:
-          username: ${{ secrets.DOCKER_USERNAME }}
-          password: ${{ secrets.DOCKER_PASSWORD }}
-      - run: docker push "$IMAGE"
+          name: lang-repeater-arm64
+          path: lang-repeater-arm64.tar
+          retention-days: 7
+          compression-level: 1
