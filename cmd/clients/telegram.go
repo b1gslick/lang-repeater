@@ -2,6 +2,7 @@ package clients
 
 import (
 	"log"
+
 	"repeater/cmd/config"
 
 	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
@@ -12,6 +13,5 @@ func Init() *tgbotapi.BotAPI {
 	if err != nil {
 		log.Panic(err)
 	}
-	bot.Debug = true
 	return bot
 }

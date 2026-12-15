@@ -1,279 +1,264 @@
 package services
 
 import (
+	"errors"
 	"fmt"
-	"math/rand"
-	"repeater/cmd/keyboards"
-	"repeater/cmd/utils"
-	"repeater/pkg/repository"
+	"log"
 	"slices"
 	"strconv"
 	"strings"
 
-	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
+	"repeater/cmd/clients"
+	"repeater/cmd/keyboards"
+	"repeater/cmd/models"
+	"repeater/cmd/utils"
+	"repeater/pkg/repository"
+
+	tg "github.com/go-telegram-bot-api/telegram-bot-api/v5"
 )
 
-func Start(bot *tgbotapi.BotAPI, update tgbotapi.Update, state *utils.State) {
-	state.Phase = utils.START
-	text := "Hi, I'm repeater bot!\n\nYou can add languages with /add_languages\n\nFor use languages choose /set_language command\n\nAdd word /add_word command with word=translate pattern\n\nTrain word with /train_word <number> command"
-	msg := tgbotapi.NewMessage(update.Message.Chat.ID, text)
-	state.Langs = repository.GetAllLangs(update.Message.Chat.UserName)
-	msg.ReplyMarkup = keyboards.CmdKeyboard()
-	if _, err := bot.Send(msg); err != nil {
-		panic(err)
-	}
+type Chat struct {
+	Bot      *tg.BotAPI
+	ID       int64
+	recent   []models.Message
+	reviewID int
+	utils.State
 }
 
-func AddLanguages(bot *tgbotapi.BotAPI, update tgbotapi.Update, langs *utils.State) {
-	msg := tgbotapi.NewMessage(update.Message.Chat.ID, "Please add a language")
-	if _, err := bot.Send(msg); err != nil {
-		panic(err)
+const AddHelp = "Пришлите слово, фото или голосовое до 30 секунд. Без Qwen: слово=перевод."
+
+func (c *Chat) Send(text string, markup any) int {
+	msg := tg.NewMessage(c.ID, text)
+	msg.ReplyMarkup = markup
+	sent, err := c.Bot.Send(msg)
+	if err != nil {
+		log.Print("Telegram: send failed")
+		return 0
 	}
-	langs.Phase = utils.LANG
+	return sent.MessageID
 }
 
-func SetLanguages(bot *tgbotapi.BotAPI, update tgbotapi.Update, langs *utils.State) {
-	langs.Phase = utils.SET
-	text := "Pleas choose languages"
-	msg := tgbotapi.NewMessage(update.Message.Chat.ID, text)
-	if (len(langs.Langs)) < 1 {
-		msg = tgbotapi.NewMessage(update.Message.Chat.ID, "Can't set languages, list is empty")
-		if _, err := bot.Send(msg); err != nil {
-			panic(err)
-		}
-		langs.Phase = utils.MESSAGE
+func (c *Chat) Failed(err error) bool {
+	if err == nil {
+		return false
+	}
+	c.Send("Не удалось обратиться к базе. Повторите позже.", nil)
+	return true
+}
+
+func (c *Chat) Load() bool {
+	var p models.Profile
+	if c.Failed(repository.DB.Where("chat_id = ?", c.ID).Attrs(models.Profile{ChatID: c.ID, Offset: 3}).FirstOrCreate(&p).Error) {
+		return false
+	}
+	c.Profile = p
+	return true
+}
+
+func (c *Chat) Ready() bool {
+	if c.Profile.Lang != "" {
+		return true
+	}
+	c.Send("Сначала добавьте язык /add_languages или выберите /set_language.", keyboards.CmdKeyboard())
+	return false
+}
+
+func (c *Chat) ChooseLanguage() {
+	langs, err := repository.Languages(c.ID)
+	if c.Failed(err) {
 		return
 	}
-	msg.ReplyMarkup = keyboards.LangKeyboard(langs.Langs)
-	if _, err := bot.Send(msg); err != nil {
-		panic(err)
-	}
-}
-
-func SetLanguagesCallback(bot *tgbotapi.BotAPI, update tgbotapi.Update, state *utils.State) {
-	incomeMsg := update.Message.Text
-	if slices.Contains(state.Langs, incomeMsg) {
-		state.Current = incomeMsg
-	}
-	state.Phase = "message"
-	msg := tgbotapi.NewMessage(update.Message.Chat.ID, fmt.Sprintf("Your choice is %s", incomeMsg))
-	msg.ReplyMarkup = keyboards.CmdKeyboard()
-	if _, err := bot.Send(msg); err != nil {
-		panic(err)
-	}
-}
-
-func SetMessageCallback(bot *tgbotapi.BotAPI, update tgbotapi.Update, state *utils.State) {
-	if len(state.Current) < 1 {
-		msg := tgbotapi.NewMessage(update.Message.Chat.ID, "Languages not set")
-		if _, err := bot.Send(msg); err != nil {
-			panic(err)
-		}
-		state.Phase = utils.START
+	if len(langs) == 0 {
+		c.Send("Добавьте язык: /add_languages", nil)
 		return
 	}
-	text := "Word successfully added"
-
-	err := repository.AddWord(update, state.Current, update.Message.From.UserName)
-	if err != nil {
-		text = err.Error()
-	}
-
-	msg := tgbotapi.NewMessage(update.Message.Chat.ID, text)
-
-	msg.ReplyMarkup = keyboards.CmdKeyboard()
-	if _, err := bot.Send(msg); err != nil {
-		panic(err)
-	}
-	state.Phase = utils.MESSAGE
+	c.Phase = "set"
+	c.Send("Выберите язык", keyboards.LangKeyboard(langs))
 }
 
-func AddLanguagesCallback(bot *tgbotapi.BotAPI, update tgbotapi.Update, state *utils.State) {
-	lang := update.Message.Text
-	state.Langs = append(state.Langs, lang)
-
-	text := fmt.Sprintf("Languages %s successfully added", lang)
-
-	err := repository.AddLanguages(lang, update.Message.From.UserName)
-	if err != nil {
-		text = err.Error()
-	}
-
-	msg := tgbotapi.NewMessage(update.Message.Chat.ID, text)
-	if _, err := bot.Send(msg); err != nil {
-		panic(err)
-	}
-}
-
-func AddWord(bot *tgbotapi.BotAPI, update tgbotapi.Update, state *utils.State) {
-	msg := tgbotapi.NewMessage(update.Message.Chat.ID, "Add word with WORD=TRANSLATE pattern")
-	if _, err := bot.Send(msg); err != nil {
-		panic(err)
-	}
-	state.Phase = utils.MESSAGE
-}
-
-func DeleteWord(bot *tgbotapi.BotAPI, update tgbotapi.Update, state *utils.State) {
-	raw := strings.Split(update.Message.Text, " ")
-
-	var msg tgbotapi.MessageConfig
-	if len(raw) <= 1 {
-		msg = tgbotapi.NewMessage(update.Message.Chat.ID, "For delete word write /delete_word <word>")
-		if _, err := bot.Send(msg); err != nil {
-			panic(err)
-		}
+func (c *Chat) Language(lang string) {
+	if !clients.Valid(lang, 40) {
+		c.Send("Введите название языка (до 40 символов).", nil)
 		return
 	}
-
-	msg = tgbotapi.NewMessage(update.Message.Chat.ID, fmt.Sprintf("Deleted word %s", raw[1]))
-	err := repository.DeleteWord(raw[1], update.Message.Chat.UserName)
-	if err != nil {
-		msg = tgbotapi.NewMessage(update.Message.Chat.ID, fmt.Sprintf("Can't delete word %s with error %v", raw[1], err))
-	}
-
-	if _, err := bot.Send(msg); err != nil {
-		panic(err)
-	}
-}
-
-func SetTrain(bot *tgbotapi.BotAPI, update tgbotapi.Update, state *utils.State) {
-	state.Phase = utils.TRAIN
-
-	raw := strings.Split(update.Message.Text, " ")
-	var btns []tgbotapi.InlineKeyboardButton
-
-	times := []string{"5", "10", "20", "50"}
-
-	if len(raw) > 1 {
-		times[0] = raw[1]
-	}
-
-	msg := tgbotapi.NewMessage(update.Message.Chat.ID, "Please choose how many words you want to train?")
-
-	for _, word := range times {
-		btn := tgbotapi.NewInlineKeyboardButtonData(word, fmt.Sprintf("quiz=%s", word))
-		btns = append(btns, btn)
-	}
-
-	var rows [][]tgbotapi.InlineKeyboardButton
-	for i := 0; i < len(btns); i += 2 {
-		if i < len(btns) && i+1 < len(btns) {
-			row := tgbotapi.NewInlineKeyboardRow(btns[i], btns[i+1])
-			rows = append(rows, row)
-		} else if i < len(btns) {
-			row := tgbotapi.NewInlineKeyboardRow(btns[i])
-			rows = append(rows, row)
+	if c.Phase == "set" {
+		langs, err := repository.Languages(c.ID)
+		if c.Failed(err) {
+			return
+		}
+		if !slices.Contains(langs, lang) {
+			c.Send("Выберите язык из списка.", nil)
+			return
 		}
 	}
-	keyboard := tgbotapi.InlineKeyboardMarkup{InlineKeyboard: rows}
-	msg.ReplyMarkup = keyboard
-	state.Phase = utils.QUIZ
-	if _, err := bot.Send(msg); err != nil {
-		panic(err)
-	}
-}
-
-func Quiz(bot *tgbotapi.BotAPI, update *tgbotapi.CallbackQuery, state *utils.State, times string) {
-	state.Phase = utils.QUIZ
-	msg := tgbotapi.NewMessage(update.Message.Chat.ID, fmt.Sprintf("Start test with %v word", times))
-
-	times_i, err := strconv.Atoi(times)
-	if err != nil {
-		panic(err)
-	}
-
-	quizWord := GetWordForQuiz(state.Current, times_i, update.Message.Chat.UserName)
-
-	if len(quizWord) < times_i {
-		msg = tgbotapi.NewMessage(update.Message.Chat.ID, fmt.Sprintf("Not enough words for train %s times", times))
-		if _, err := bot.Send(msg); err != nil {
-			panic(err)
-		}
-		state.Phase = utils.MESSAGE
+	if c.Failed(repository.SelectLanguage(&c.Profile, lang, c.Phase == "lang")) {
 		return
 	}
-
-	state.Quizs = quizWord
-	btnYes := tgbotapi.NewInlineKeyboardButtonData("Start?", "startedQuiz=yes")
-	btnNo := tgbotapi.NewInlineKeyboardButtonData("No", "startedQuiz=no")
-
-	var rows [][]tgbotapi.InlineKeyboardButton
-	rows = append(rows, tgbotapi.NewInlineKeyboardRow(btnYes, btnNo))
-	keyboard := tgbotapi.InlineKeyboardMarkup{InlineKeyboard: rows}
-	msg.ReplyMarkup = keyboard
-
-	if _, err := bot.Send(msg); err != nil {
-		panic(err)
-	}
+	c.Phase = ""
+	c.Send("Выбран язык: "+lang+". "+AddHelp, keyboards.CmdKeyboard())
 }
 
-func GoQuiz(bot *tgbotapi.BotAPI, update *tgbotapi.CallbackQuery, state *utils.State) {
-	if state.Result.CurrWord.Word == "" {
-		state.Result.CurrentIndex = 0
-	}
-	var msg tgbotapi.MessageConfig
-	if len(state.Quizs) <= state.Result.CurrentIndex {
-		msg = finalMessage(update, &state.Result)
-
-		state.Result = utils.Result{}
-
-		state.Phase = utils.MESSAGE
-		if _, err := bot.Send(msg); err != nil {
-			panic(err)
-		}
+func (c *Chat) Delete(word string) {
+	if word == "" {
+		c.Send("/delete_word слово", nil)
 		return
 	}
-	forQuiz := state.Quizs[state.Result.CurrentIndex]
-	state.Result.CurrentIndex += 1
-	state.Result.CurrWord = forQuiz
-	keyboard := keyboards.QuizKeyboard(forQuiz)
-	msg = tgbotapi.NewMessage(update.Message.Chat.ID, forQuiz.Word)
-	msg.ReplyMarkup = keyboard
-
-	if _, err := bot.Send(msg); err != nil {
-		panic(err)
+	if !c.Failed(repository.DeleteWord(c.Profile, word)) {
+		c.recent = nil
+		c.Send("Слово удалено из текущего словаря.", nil)
 	}
 }
 
-func finalMessage(update *tgbotapi.CallbackQuery, result *utils.Result) tgbotapi.MessageConfig {
-	var unAnswered string
-	for _, word := range result.WrongWords {
-		unAnswered += fmt.Sprintf("\nWord: %s, Correct Answer is %s\n", word.Word, word.Answer)
+func buttons(labels ...string) tg.InlineKeyboardMarkup {
+	var row []tg.InlineKeyboardButton
+	for i := 0; i < len(labels); i += 2 {
+		row = append(row, tg.NewInlineKeyboardButtonData(labels[i], labels[i+1]))
 	}
-	msg := tgbotapi.NewMessage(update.Message.Chat.ID, fmt.Sprintf("Congrats! You finished quiz with correct word: %d\nWord with wrong answer: %s\n", result.CorrectAnswer, unAnswered))
-	return msg
+	return tg.NewInlineKeyboardMarkup(row)
 }
 
-func GetWordForQuiz(lang string, number int, user string) []utils.QuizWord {
-	var quizWord []utils.QuizWord
-	wordForQuzi, err := repository.GetAllWordsByLang(lang, user)
-	if err != nil {
-		panic(err)
+func (c *Chat) Add(m *tg.Message) {
+	c.Pending = nil
+	input := strings.TrimSpace(m.Text)
+	if a, b, ok := strings.Cut(input, "="); ok {
+		a, b = strings.TrimSpace(a), strings.TrimSpace(b)
+		if !clients.Valid(a, 80) || !clients.Valid(b, 120) {
+			c.Send("Укажите слово (до 80 символов) и перевод (до 120): слово=перевод", nil)
+			return
+		}
+		c.save([]models.Message{{Lang: c.Profile.Lang, Word: a, Translate: b}})
+		return
 	}
-	if len(wordForQuzi) < number {
-		return []utils.QuizWord{}
+	var file string
+	switch {
+	case len(m.Photo) > 0:
+		file = m.Photo[len(m.Photo)-1].FileID
+	case m.Document != nil && strings.HasPrefix(m.Document.MimeType, "image/"):
+		file = m.Document.FileID
+	case m.Voice != nil && m.Voice.Duration <= 30:
+		file = m.Voice.FileID
+	case input == "" || len(input) > 4000:
+		c.Send(AddHelp, nil)
+		return
 	}
-	if len(wordForQuzi) > 1 {
-		rand.Shuffle(len(wordForQuzi), func(i, j int) { wordForQuzi[i], wordForQuzi[j] = wordForQuzi[j], wordForQuzi[i] })
-	}
-
-	for i := 0; i < min(len(wordForQuzi), number); i++ {
-		vars := []string{}
-		for j := 0; j < 3; j++ {
-			randId := rand.Intn(len(wordForQuzi))
-			if wordForQuzi[randId].Translate == wordForQuzi[i].Translate && len(wordForQuzi) > 1 {
-				j--
-				continue
+	c.Send("Подбираю перевод…", nil)
+	var photo []byte
+	if file != "" {
+		data, err := clients.Download(c.Bot, file)
+		if err != nil {
+			c.Send("Не удалось скачать файл. Лимит — 5 МБ.", nil)
+			return
+		}
+		if m.Voice != nil {
+			input, err = clients.Transcribe(data)
+			if err != nil {
+				c.Send("Не удалось распознать речь. Попробуйте ещё раз или пришлите текст.", nil)
+				return
 			}
-			vars = append(vars, wordForQuzi[randId].Translate)
+		} else {
+			photo = data
 		}
-
-		qw := utils.QuizWord{
-			Word:     wordForQuzi[i].Word,
-			Answer:   wordForQuzi[i].Translate,
-			Variants: vars,
-		}
-		quizWord = append(quizWord, qw)
 	}
-	return quizWord
+	langs, err := repository.Languages(c.ID)
+	if c.Failed(err) {
+		return
+	}
+	words, err := clients.Recognize(c.Profile.Lang, langs, input, photo)
+	if errors.Is(err, clients.ErrConfig) {
+		c.Send("Qwen не настроен. Используйте слово=перевод.", nil)
+		return
+	}
+	if err != nil {
+		log.Print(err)
+		c.Send("Не удалось подобрать перевод. Попробуйте ещё раз или отправьте слово=перевод.", nil)
+		return
+	}
+	c.Pending = words
+	c.Dictionaries = langs
+	c.Existing = len(langs)
+	for _, w := range words {
+		if w.Lang != "" && !slices.Contains(c.Dictionaries, w.Lang) {
+			c.Dictionaries = append(c.Dictionaries, w.Lang)
+		}
+	}
+	text, kb := c.preview()
+	c.PreviewID = c.Send(text, kb)
+}
+
+func (c *Chat) preview() (string, tg.InlineKeyboardMarkup) {
+	text := "Проверьте переводы. Нажмите на язык под списком, чтобы сменить словарь. ＋ означает новый словарь."
+	kb := tg.NewInlineKeyboardMarkup()
+	for i, w := range c.Pending {
+		translation := w.Translate
+		if translation == "" {
+			translation = "нужно выбрать язык"
+		}
+		text += fmt.Sprintf("\n%d. %s — %s", i+1, w.Word, translation)
+		label := w.Lang
+		if label == "" {
+			label = "Выберите язык"
+		} else if !slices.Contains(c.Dictionaries[:c.Existing], label) {
+			label = "＋ " + label
+		}
+		kb.InlineKeyboard = append(kb.InlineKeyboard, tg.NewInlineKeyboardRow(tg.NewInlineKeyboardButtonData(fmt.Sprintf("%d. %s ↻", i+1, label), fmt.Sprintf("lang=%d", i))))
+	}
+	kb.InlineKeyboard = append(kb.InlineKeyboard, buttons("Добавить", "save=yes", "Отмена", "save=no").InlineKeyboard...)
+	return text, kb
+}
+
+func (c *Chat) ChangeDictionary(id int, arg string) {
+	i, err := strconv.Atoi(arg)
+	if err != nil || id != c.PreviewID || i < 0 || i >= len(c.Pending) {
+		return
+	}
+	w := &c.Pending[i]
+	choices := c.Dictionaries
+	if len(choices) == 0 || (len(choices) == 1 && w.Lang == choices[0]) {
+		c.Send("Других словарей нет. Добавьте язык через /add_languages.", nil)
+		return
+	}
+	old := *w
+	w.Lang = choices[(slices.Index(choices, old.Lang)+1)%len(choices)]
+	w.Translate, err = clients.Translate(w.Word, w.Lang)
+	if err != nil {
+		c.Send("Не удалось перевести с языка «"+w.Lang+"». Смените язык или пришлите слово заново.", nil)
+	}
+	text, kb := c.preview()
+	if _, err := c.Bot.Send(tg.NewEditMessageTextAndMarkup(c.ID, id, text, kb)); err != nil {
+		*w = old
+	}
+}
+
+func (c *Chat) save(words []models.Message) bool {
+	if c.Failed(repository.AddWords(c.Profile, words)) {
+		return false
+	}
+	c.recent = words
+	text := "Сохранено:"
+	for _, w := range words {
+		text += fmt.Sprintf("\n%s · %s — %s", w.Lang, w.Word, w.Translate)
+	}
+	c.reviewID = c.Send(text, buttons("Повторить сейчас", "recent=0"))
+	return true
+}
+
+func (c *Chat) Confirm(id int, arg string) {
+	if id != c.PreviewID || len(c.Pending) == 0 {
+		c.Send("Предпросмотр устарел. Пришлите слова заново.", nil)
+		return
+	}
+	if arg == "yes" {
+		for _, w := range c.Pending {
+			if w.Lang == "" || w.Translate == "" {
+				c.Send("Выберите язык для слова «"+w.Word+"» под списком.", nil)
+				return
+			}
+		}
+		if !c.save(c.Pending) {
+			return
+		}
+	} else {
+		c.Send("Добавление отменено.", nil)
+	}
+	c.Pending = nil
 }

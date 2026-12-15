@@ -1,54 +1,25 @@
 package database
 
 import (
-	"fmt"
-	"log"
-	"repeater/cmd/config"
-	"repeater/cmd/models"
-
-	_ "github.com/lib/pq"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	"log"
+	"net"
+	"net/url"
+
+	"repeater/cmd/config"
+	"repeater/cmd/models"
 )
 
 func Init() *gorm.DB {
-	// Connect to database
-	dsn := fmt.Sprintf("host=%s user=%s password=%s port=%s, dbname=%s",
-		config.Config("POSTGRES_HOST"),
-		config.Config("POSTGRES_USER"),
-		config.Config("POSTGRES_PASSWORD"),
-		config.Config("POSTGRES_PORT"),
-		config.Config("POSTGRES_DATABASE_NAME"),
-	)
-	DB, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
+	get := config.Config
+	dsn := url.URL{Scheme: "postgres", Host: net.JoinHostPort(get("POSTGRES_HOST"), get("POSTGRES_PORT")), Path: get("POSTGRES_DATABASE_NAME"), User: url.UserPassword(get("POSTGRES_USER"), get("POSTGRES_PASSWORD"))}
+	db, err := gorm.Open(postgres.Open(dsn.String()), &gorm.Config{})
 	if err != nil {
 		log.Fatal(err)
 	}
-
-	if err := DB.Exec("DROP DATABASE IF EXISTS message;").Error; err != nil {
-		panic(err)
-	}
-
-	if err := DB.Exec("DROP DATABASE IF EXISTS languages;").Error; err != nil {
-		panic(err)
-	}
-
-	if err := DB.Exec("CREATE DATABASE message;").Error; err != nil {
-		panic(err)
-	}
-
-	if err := DB.Exec("CREATE DATABASE languages;").Error; err != nil {
-		panic(err)
-	}
-
-	DB, err = gorm.Open(postgres.Open(dsn), &gorm.Config{})
-	if err != nil {
+	if err = db.AutoMigrate(&models.Message{}, &models.Languages{}, &models.Profile{}, &models.Lesson{}); err != nil {
 		log.Fatal(err)
 	}
-
-	// Migrate tables
-	DB.AutoMigrate(&models.Message{})
-	DB.AutoMigrate(&models.Languages{})
-
-	return DB
+	return db
 }

@@ -1,25 +1,47 @@
 package handlers
 
 import (
+	"strings"
+
+	"repeater/cmd/keyboards"
 	"repeater/cmd/services"
 	"repeater/cmd/utils"
 
-	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
+	tg "github.com/go-telegram-bot-api/telegram-bot-api/v5"
 )
 
-func Commands(bot *tgbotapi.BotAPI, update tgbotapi.Update, langs *utils.State) {
-	switch update.Message.Command() {
-	case "start":
-		services.Start(bot, update, langs)
+func Commands(c *services.Chat, m *tg.Message) {
+	c.State = utils.State{Profile: c.Profile}
+	arg := strings.TrimSpace(m.CommandArguments())
+	switch m.Command() {
+	case "start", "help":
+		c.Send("Добавьте язык /add_languages или выберите /set_language.\n"+services.AddHelp+"\n/cards — карточки и примеры дня\n/train — викторина\n/remind — расписание\n/delete_word слово — удалить\nФото, текст для перевода, расшифровка голоса и слова дня отправляются в Qwen.", keyboards.CmdKeyboard())
 	case "add_languages":
-		services.AddLanguages(bot, update, langs)
+		c.Phase = "lang"
+		c.Send("Какой язык изучаете? Например: английский.", nil)
 	case "set_language":
-		services.SetLanguages(bot, update, langs)
-	case "add_word":
-		services.AddWord(bot, update, langs)
-	case "train":
-		services.SetTrain(bot, update, langs)
-	case "delete_word":
-		services.DeleteWord(bot, update, langs)
+		c.ChooseLanguage()
+	case "remind":
+		c.Schedule(arg)
+	default:
+		if !c.Ready() {
+			return
+		}
+		switch m.Command() {
+		case "add_word":
+			if arg == "" {
+				c.Send(services.AddHelp, nil)
+			} else {
+				c.Add(&tg.Message{Text: arg})
+			}
+		case "cards":
+			c.Cards(false)
+		case "train":
+			c.Train(arg)
+		case "delete_word":
+			c.Delete(arg)
+		default:
+			c.Send("Список команд: /help", nil)
+		}
 	}
 }

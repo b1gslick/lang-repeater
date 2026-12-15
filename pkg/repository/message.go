@@ -2,68 +2,69 @@ package repository
 
 import (
 	"errors"
-	"repeater/cmd/models"
-	"repeater/cmd/utils"
-	"strings"
-	"time"
+	"fmt"
 
-	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
+	"gorm.io/gorm"
+
+	"repeater/cmd/models"
 )
 
-func AddWord(update tgbotapi.Update, lang string, user string) error {
-	words := strings.Split(update.Message.Text, "=")
-	if len(words) < 2 {
-		return &utils.BotError{Err: errors.New("word is to short, need to use 'Word=Translate' pattern")}
-	}
-	message := models.Message{
-		Username:  user,
-		CreatedAt: time.Now(),
-		Lang:      lang,
-		Word:      words[0],
-		Translate: words[1],
-	}
+func Owner(id int64) string { return fmt.Sprintf("tg:%d", id) }
 
-	if result := DB.Create(&message); result.Error != nil {
-		return result.Error
-	}
-	return nil
+func Languages(id int64) ([]string, error) {
+	var langs []string
+	err := DB.Model(&models.Languages{}).Where("username = ?", Owner(id)).Distinct("lang").Pluck("lang", &langs).Error
+	return langs, err
 }
 
-func GetAllLangs(user string) []string {
-	var all []string
-	var lang []models.Languages
-	result := DB.Where("username = ?", user).Find(&lang)
-	if result.Error == nil {
-		for _, res := range lang {
-			all = append(all, res.Lang)
+func ensureLanguage(tx *gorm.DB, id int64, lang string) error {
+	l := models.Languages{Username: Owner(id), Lang: lang}
+	return tx.Where(&l).FirstOrCreate(&l).Error
+}
+
+func SelectLanguage(p *models.Profile, lang string, add bool) error {
+	err := DB.Transaction(func(tx *gorm.DB) error {
+		if add {
+			if err := ensureLanguage(tx, p.ChatID, lang); err != nil {
+				return err
+			}
 		}
-	}
-	return all
+		return tx.Model(p).Update("lang", lang).Error
+	})
+	return err
 }
 
-func GetAllWordsByLang(lang string, user string) ([]models.Message, error) {
-	var word []models.Message
-	if result := DB.Where("username = ?", user).Where("lang = ?", lang).Find(&word); result.Error != nil {
-		return word, result.Error
-	}
-	return word, nil
+func AddWords(p models.Profile, words []models.Message) error {
+	return DB.Transaction(func(tx *gorm.DB) error {
+		seen := map[string]bool{}
+		for _, w := range words {
+			if w.Lang == "" {
+				return errors.New("missing dictionary")
+			}
+			if !seen[w.Lang] {
+				if err := ensureLanguage(tx, p.ChatID, w.Lang); err != nil {
+					return err
+				}
+				seen[w.Lang] = true
+			}
+			m := models.Message{Username: Owner(p.ChatID), Lang: w.Lang, Word: w.Word, Translate: w.Translate}
+			if err := tx.Where(&m).FirstOrCreate(&m).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
-func AddLanguages(lang string, user string) error {
-	l := models.Languages{
-		Username:  user,
-		CreatedAt: time.Now(),
-		Lang:      lang,
-	}
-	if result := DB.Create(&l); result.Error != nil {
-		return result.Error
-	}
-	return nil
+func Words(p models.Profile) *gorm.DB {
+	return DB.Model(&models.Message{}).Where("username = ? AND lang = ?", Owner(p.ChatID), p.Lang)
 }
 
-func DeleteWord(word string, username string) error {
-	if result := DB.Where("username = ?", username).Where("word = ?", word).Delete(&models.Message{}); result.Error != nil {
-		return result.Error
-	}
-	return nil
+func DeleteWord(p models.Profile, word string) error {
+	return DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("username = ? AND lang = ? AND word = ?", Owner(p.ChatID), p.Lang, word).Delete(&models.Message{}).Error; err != nil {
+			return err
+		}
+		return tx.Where("chat_id = ? AND lang = ?", p.ChatID, p.Lang).Delete(&models.Lesson{}).Error
+	})
 }

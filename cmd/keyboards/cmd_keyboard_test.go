@@ -1,35 +1,25 @@
 package keyboards_test
 
 import (
-	"fmt"
-	"repeater/cmd/keyboards"
-	"repeater/cmd/utils"
+	"strings"
 	"testing"
 
-	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
+	"repeater/cmd/keyboards"
+	"repeater/cmd/utils"
 )
 
 func TestQuizKeyboard(t *testing.T) {
-	tests := []struct {
-		name string // description of this test case
-		// Named input parameters for target function.
-		qz   utils.QuizWord
-		want tgbotapi.InlineKeyboardMarkup
-	}{
-		{
-			// 	name: "test",
-			// 	qz:   []utils.QuizWord{},
-			// 	want: {},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := keyboards.QuizKeyboard(tt.qz)
-			fmt.Printf("%v", got)
-			// TODO: update the condition below to compare got with tt.want.
-			if 1 < 0 {
-				t.Errorf("QuizKeyboard() = %v, want %v", got, tt.want)
+	q := utils.QuizWord{Answer: strings.Repeat("слово", 15), Variants: []string{"другое", "ещё"}}
+	seen := map[string]bool{}
+	for _, row := range keyboards.QuizKeyboard(q).InlineKeyboard {
+		for _, btn := range row {
+			if btn.CallbackData == nil || len(*btn.CallbackData) > 64 || seen[*btn.CallbackData] {
+				t.Fatal(btn)
 			}
-		})
+			seen[*btn.CallbackData] = true
+		}
+	}
+	if len(seen) != 3 {
+		t.Fatal(seen)
 	}
 }

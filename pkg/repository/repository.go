@@ -1,9 +1,5 @@
 package repository
 
-import (
-	"repeater/cmd/database"
+import "gorm.io/gorm"
 
-	"gorm.io/gorm"
-)
-
-var DB *gorm.DB = database.Init()
+var DB *gorm.DB

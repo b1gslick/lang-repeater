@@ -3,6 +3,8 @@ package keyboards
 import (
 	"fmt"
 	"math/rand"
+	"slices"
+
 	"repeater/cmd/utils"
 
 	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
@@ -20,7 +22,7 @@ func CmdKeyboard() tgbotapi.ReplyKeyboardMarkup {
 			tgbotapi.NewKeyboardButton("/add_word"),
 		),
 		tgbotapi.NewKeyboardButtonRow(
-			tgbotapi.NewKeyboardButton("/train"),
+			tgbotapi.NewKeyboardButton("/train"), tgbotapi.NewKeyboardButton("/cards"), tgbotapi.NewKeyboardButton("/remind"),
 		),
 	)
 	return cmdKeyboard
@@ -37,12 +39,12 @@ func LangKeyboard(langs []string) tgbotapi.ReplyKeyboardMarkup {
 
 func QuizKeyboard(qz utils.QuizWord) tgbotapi.InlineKeyboardMarkup {
 	var btns []tgbotapi.InlineKeyboardButton
-	words := qz.Variants
+	words := slices.Clone(qz.Variants)
 	words = append(words, qz.Answer)
 	rand.Shuffle(len(words), func(i, j int) { words[i], words[j] = words[j], words[i] })
 
 	for i := 0; i < len(words); i++ {
-		btn := tgbotapi.NewInlineKeyboardButtonData(words[i], fmt.Sprintf("answer=%s", words[i]))
+		btn := tgbotapi.NewInlineKeyboardButtonData(words[i], fmt.Sprintf("answer=%d", i))
 		btns = append(btns, btn)
 	}
 

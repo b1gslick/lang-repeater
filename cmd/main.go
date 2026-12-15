@@ -1,23 +1,35 @@
 package main
 
 import (
+	"context"
 	"log"
-	"repeater/cmd/clients"
-	"repeater/cmd/config"
-	"repeater/cmd/handlers"
+	"net/http"
+	"time"
 
-	"github.com/gofiber/fiber/v2"
-	"github.com/gofiber/fiber/v2/middleware/cors"
+	"repeater/cmd/clients"
+	"repeater/cmd/database"
+	"repeater/cmd/handlers"
+	"repeater/pkg/repository"
 )
 
 func main() {
-	app := fiber.New()
-	app.Use(cors.New(cors.Config{
-		AllowOrigins: "*",
-		AllowHeaders: "*",
-	}))
+	repository.DB = database.Init()
+	db, err := repository.DB.DB()
+	if err != nil {
+		log.Fatal(err)
+	}
 	bot := clients.Init()
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /ready", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), time.Second)
+		defer cancel()
+		if db.PingContext(ctx) != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	server := http.Server{Addr: ":8080", Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	go func() { log.Fatal(server.ListenAndServe()) }()
 	handlers.Init(bot)
-	log.Fatal(app.Listen(":" + config.Config("PORT")))
-	println("Start")
 }

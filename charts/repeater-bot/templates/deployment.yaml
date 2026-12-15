@@ -6,6 +6,8 @@ metadata:
     {{- include "repeat.labels" . | nindent 4 }}
 spec:
   replicas: {{ .Values.replicaCount }}
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       {{- include "repeat.selectorLabels" . | nindent 6 }}
@@ -36,6 +38,10 @@ spec:
           securityContext:
             {{- toYaml . | nindent 12 }}
           {{- end }}
+          envFrom:
+            - secretRef:
+                name: qwen
+                optional: true
           env:
             - name: POSTGRES_PASSWORD
               valueFrom:
@@ -59,7 +65,7 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports:
             - name: http
-              containerPort: {{ .Values.service.port }}
+              containerPort: 8080
               protocol: TCP
           {{- with .Values.livenessProbe }}
           livenessProbe:
