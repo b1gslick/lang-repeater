@@ -19,7 +19,7 @@ func CmdKeyboard() tgbotapi.ReplyKeyboardMarkup {
 			tgbotapi.NewKeyboardButton("/set_language"),
 		),
 		tgbotapi.NewKeyboardButtonRow(
-			tgbotapi.NewKeyboardButton("/add_word"),
+			tgbotapi.NewKeyboardButton("/add_word"), tgbotapi.NewKeyboardButton("/translate"),
 		),
 		tgbotapi.NewKeyboardButtonRow(
 			tgbotapi.NewKeyboardButton("/train"), tgbotapi.NewKeyboardButton("/cards"), tgbotapi.NewKeyboardButton("/remind"),

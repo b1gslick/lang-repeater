@@ -21,6 +21,13 @@ func Commands(c *services.Chat, m *tg.Message) {
 		c.Send("Какой язык изучаете? Например: английский.", nil)
 	case "set_language":
 		c.ChooseLanguage()
+	case "translate":
+		c.Phase = "translate"
+		if arg == "" {
+			c.Send(services.TranslateHelp, nil)
+		} else {
+			c.Add(&tg.Message{Text: arg})
+		}
 	case "remind":
 		c.Schedule(arg)
 	default:

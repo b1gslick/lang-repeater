@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -25,7 +26,10 @@ type Chat struct {
 	utils.State
 }
 
-const AddHelp = "Пришлите слово, фото или голосовое до 30 секунд. Без Qwen: слово=перевод."
+const TranslateHelp = "Спросите «Как на греческом сказать привет?» или отправьте /translate греческий: привет. Перевод сразу сохранится в словаре этого языка."
+const AddHelp = "Пришлите слово, фото или голосовое до 30 секунд. Без Qwen: слово=перевод.\n" + TranslateHelp
+
+var translationQuestion = regexp.MustCompile(`(?i)^(?:как\s+|переведи(?:те)?\s+|скажи(?:те)?\s+)(?:.*\s)?(?:на\s+[а-яё]+(?:ом|ем|ий|ый)|по[- ]+[а-яё]+ки)(?:[^а-яё]|$)`)
 
 func (c *Chat) Send(text string, markup any) int {
 	msg := tg.NewMessage(c.ID, text)
@@ -120,7 +124,12 @@ func buttons(labels ...string) tg.InlineKeyboardMarkup {
 func (c *Chat) Add(m *tg.Message) {
 	c.Pending = nil
 	input := strings.TrimSpace(m.Text)
-	if a, b, ok := strings.Cut(input, "="); ok {
+	explicit := c.Phase == "translate"
+	c.Phase = ""
+	if a, b, ok := strings.Cut(input, "="); ok && !explicit {
+		if !c.Ready() {
+			return
+		}
 		a, b = strings.TrimSpace(a), strings.TrimSpace(b)
 		if !clients.Valid(a, 80) || !clients.Valid(b, 120) {
 			c.Send("Укажите слово (до 80 символов) и перевод (до 120): слово=перевод", nil)
@@ -141,6 +150,10 @@ func (c *Chat) Add(m *tg.Message) {
 		c.Send(AddHelp, nil)
 		return
 	}
+	if explicit && input == "" && m.Voice == nil {
+		c.Send(TranslateHelp, nil)
+		return
+	}
 	c.Send("Подбираю перевод…", nil)
 	var photo []byte
 	if file != "" {
@@ -159,8 +172,25 @@ func (c *Chat) Add(m *tg.Message) {
 			photo = data
 		}
 	}
+	question := explicit || translationQuestion.MatchString(input)
+	if !question && !c.Ready() {
+		return
+	}
 	langs, err := repository.Languages(c.ID)
 	if c.Failed(err) {
+		return
+	}
+	if question {
+		word, err := clients.TranslateRequest(input, langs)
+		if err != nil {
+			if errors.Is(err, clients.ErrConfig) {
+				c.Send(err.Error(), nil)
+			} else {
+				c.Send("Не удалось определить язык или перевод. "+TranslateHelp, nil)
+			}
+			return
+		}
+		c.save([]models.Message{word})
 		return
 	}
 	words, err := clients.Recognize(c.Profile.Lang, langs, input, photo)
@@ -232,6 +262,9 @@ func (c *Chat) ChangeDictionary(id int, arg string) {
 func (c *Chat) save(words []models.Message) bool {
 	if c.Failed(repository.AddWords(c.Profile, words)) {
 		return false
+	}
+	if c.Profile.Lang == "" {
+		c.Profile.Lang = words[0].Lang
 	}
 	c.recent = words
 	text := "Сохранено:"

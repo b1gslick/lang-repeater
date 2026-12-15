@@ -15,8 +15,6 @@ func Messages(c *services.Chat, m *tg.Message) {
 	case "remind":
 		c.Schedule(strings.TrimSpace(m.Text))
 	default:
-		if c.Ready() {
-			c.Add(m)
-		}
+		c.Add(m)
 	}
 }

@@ -18,6 +18,21 @@ import (
 	"gorm.io/gorm"
 )
 
+func TestTranslationQuestion(t *testing.T) {
+	for input, want := range map[string]bool{
+		"Как на греческом сказать привет?":    true,
+		"как сказать «спасибо» по-гречески":   true,
+		"Переведи «доброе утро» на испанский": true,
+		"Как пройти на вокзал?":               false,
+		"hello":                               false,
+		"привет":                              false,
+	} {
+		if translationQuestion.MatchString(input) != want {
+			t.Error(input)
+		}
+	}
+}
+
 // Uses a private schema in a rolled-back transaction. No real Telegram or Qwen calls.
 func TestStoredReminder(t *testing.T) {
 	dsn := os.Getenv("REPEATER_TEST_DSN")
@@ -92,6 +107,17 @@ func TestStoredReminder(t *testing.T) {
 	}
 	if langs, err := repository.Languages(78); err != nil || len(langs) != 0 {
 		t.Fatal("cross-user leak")
+	}
+	first := Chat{Bot: bot, ID: 78}
+	greek := []models.Message{{Lang: "греческий", Word: "Γεια σου", Translate: "привет"}}
+	if !first.Load() || !first.save(greek) || !first.Load() || first.Profile.Lang != "греческий" {
+		t.Fatal("first translation did not select its language")
+	}
+	if !c.save(greek) || !c.save(greek) || !c.Load() || c.Profile.Lang != "English" {
+		t.Fatal("translation changed active language")
+	}
+	if repository.Words(models.Profile{ChatID: 77, Lang: "греческий"}).Count(&count).Error != nil || count != 1 {
+		t.Fatal("translation not stored exactly once")
 	}
 	c.Schedule("09:00 +5")
 	c = Chat{Bot: bot, ID: 77}

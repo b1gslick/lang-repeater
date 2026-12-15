@@ -36,6 +36,14 @@ func SelectLanguage(p *models.Profile, lang string, add bool) error {
 
 func AddWords(p models.Profile, words []models.Message) error {
 	return DB.Transaction(func(tx *gorm.DB) error {
+		if len(words) == 0 {
+			return errors.New("empty word list")
+		}
+		if p.Lang == "" {
+			if err := tx.Model(&p).Update("lang", words[0].Lang).Error; err != nil {
+				return err
+			}
+		}
 		seen := map[string]bool{}
 		for _, w := range words {
 			if w.Lang == "" {
