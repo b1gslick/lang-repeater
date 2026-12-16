@@ -15,7 +15,7 @@ func Commands(c *services.Chat, m *tg.Message) {
 	arg := strings.TrimSpace(m.CommandArguments())
 	switch m.Command() {
 	case "start", "help":
-		c.Send("Добавьте язык /add_languages или выберите /set_language.\n"+services.AddHelp+"\n/cards — карточки и примеры дня\n/train — викторина\n/remind — расписание\n/delete_word слово — удалить\nФото, текст для перевода, расшифровка голоса и слова дня отправляются в Qwen.", keyboards.CmdKeyboard())
+		c.Send("Добавьте язык /add_languages или выберите /set_language.\n"+services.AddHelp+"\n/cards — карточки и примеры дня\n/cards 10 — изменить количество (1–50)\n/train — викторина\n/remind — расписание\n/delete_word слово — удалить\nФото, текст для перевода, расшифровка голоса и слова дня отправляются в Qwen.", keyboards.CmdKeyboard())
 	case "add_languages":
 		c.Phase = "lang"
 		c.Send("Какой язык изучаете? Например: английский.", nil)
@@ -42,7 +42,7 @@ func Commands(c *services.Chat, m *tg.Message) {
 				c.Add(&tg.Message{Text: arg})
 			}
 		case "cards":
-			c.Cards(false)
+			c.OpenCards(arg)
 		case "train":
 			c.Train(arg)
 		case "delete_word":

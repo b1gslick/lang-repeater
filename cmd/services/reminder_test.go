@@ -135,6 +135,24 @@ func TestStoredReminder(t *testing.T) {
 	if !c.Load() || !c.Profile.Next.Equal(due.Add(24*time.Hour)) || sends.Load() != before+1 {
 		t.Fatal("expected one reminder and next day scheduled")
 	}
+	t.Setenv("QWEN_API_KEY", "")
+	if c.Profile.CardCount != 3 {
+		t.Fatal("expected 3 daily cards by default")
+	}
+	for _, arg := range []string{"0", "51", "x"} {
+		c.OpenCards(arg)
+	}
+	if !c.Load() || c.Profile.CardCount != 3 {
+		t.Fatal("invalid setting changed count")
+	}
+	c.OpenCards("10")
+	if !c.Load() || c.Profile.CardCount != 10 || !first.Load() || first.Profile.CardCount != 3 {
+		t.Fatal("setting not persisted per chat")
+	}
+	resized, err := c.lesson()
+	if err != nil || len(resized.Cards) != 1 || resized.CardCount != 10 {
+		t.Fatal("short dictionary", resized, err)
+	}
 	c.Schedule("off")
 	if !c.Load() || c.Profile.Next != nil {
 		t.Fatal("reminder still enabled")

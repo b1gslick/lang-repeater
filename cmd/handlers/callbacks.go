@@ -21,7 +21,7 @@ func Callbacks(c *services.Chat, q *tg.CallbackQuery) {
 	case "recent":
 		c.Review(q.Message.MessageID, arg)
 	case "cards":
-		c.Cards(false)
+		c.OpenCards(arg)
 	case "flip", "next":
 		c.Flip(q.Message.MessageID, arg, cmd == "flip")
 	case "quiz":

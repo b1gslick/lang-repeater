@@ -3,6 +3,7 @@ package services
 import (
 	"fmt"
 	"log"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -109,22 +110,38 @@ func (c *Chat) lesson() (models.Lesson, error) {
 	return l, err
 }
 
+func (c *Chat) OpenCards(arg string) {
+	if arg != "" {
+		n, err := strconv.Atoi(arg)
+		if err != nil || n < 1 || n > 50 {
+			c.Send(fmt.Sprintf("Карточек в день: %d. Выберите количество или отправьте /cards и число от 1 до 50.", c.Profile.CardCount), buttons("3", "cards=3", "5", "cards=5", "10", "cards=10", "20", "cards=20", "50", "cards=50"))
+			return
+		}
+		if c.Failed(repository.DB.Model(&c.Profile).Update("card_count", n).Error) {
+			return
+		}
+		c.Send(fmt.Sprintf("Карточек в день: %d. Если слов меньше, покажу все.", n), nil)
+	}
+	c.Cards(false)
+}
+
 func (c *Chat) Cards(reminder bool) {
 	l, err := c.lesson()
 	if c.Failed(err) {
 		return
 	}
-	if len(l.Cards) == 0 {
-		l = models.Lesson{ChatID: c.ID, Lang: c.Profile.Lang, Day: c.today()}
-		if c.Failed(repository.Words(c.Profile).Order("created_at, id").Find(&l.Cards).Error) {
+	if len(l.Cards) == 0 || l.CardCount != c.Profile.CardCount {
+		var words []models.Message
+		if c.Failed(repository.Words(c.Profile).Order("created_at, id").Find(&words).Error) {
 			return
 		}
-		if len(l.Cards) == 0 {
+		if len(words) == 0 {
 			c.Send("Добавьте слова для карточек: /add_word", nil)
 			return
 		}
-		day, _ := time.Parse(time.DateOnly, l.Day)
-		l.Cards = rotate(l.Cards, int(day.Unix()/86400))
+		day, _ := time.Parse(time.DateOnly, c.today())
+		cards := rotate(words, int(day.Unix()/86400), c.Profile.CardCount, l.Cards)
+		l = models.Lesson{ChatID: c.ID, Lang: c.Profile.Lang, Day: day.Format(time.DateOnly), Cards: cards, CardCount: c.Profile.CardCount}
 		if c.Failed(repository.DB.Save(&l).Error) {
 			return
 		}
@@ -149,11 +166,19 @@ func (c *Chat) Cards(reminder bool) {
 	c.Send("Примеры дня · "+l.Day+"\n"+l.Examples, nil)
 }
 
-func rotate(words []models.Message, day int) []models.Message {
-	n := min(len(words), 3)
-	var cards []models.Message
-	for i := 0; i < n; i++ {
-		cards = append(cards, words[(day*n+i)%len(words)])
+func rotate(words []models.Message, day, count int, previous []models.Message) []models.Message {
+	n := min(len(words), count)
+	cards := previous[:min(len(previous), n)]
+	if len(cards) == n {
+		return cards
+	}
+	// Keep today's cards when extending the lesson, including sets that wrap around.
+	start := day * n
+	for i := 0; i < len(words) && len(cards) < n; i++ {
+		w := words[(start+i)%len(words)]
+		if !slices.ContainsFunc(previous, func(old models.Message) bool { return old.ID == w.ID }) {
+			cards = append(cards, w)
+		}
 	}
 	return cards
 }
@@ -162,7 +187,7 @@ func card(l models.Lesson, i int, back bool) (string, tg.InlineKeyboardMarkup) {
 	w := l.Cards[i]
 	text := fmt.Sprintf("%s · %s · %d/%d\n\n%s", l.Lang, l.Day, i+1, len(l.Cards), w.Word)
 	if !back {
-		return text, buttons("Показать перевод", "flip="+w.ID.String())
+		return text, buttons("Показать перевод", "flip="+w.ID.String(), "Количество", "cards=size")
 	}
 	text += "\n" + w.Translate
 	if i+1 == len(l.Cards) {

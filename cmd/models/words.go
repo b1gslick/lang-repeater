@@ -7,19 +7,21 @@ import (
 )
 
 type Profile struct {
-	ChatID int64 `gorm:"primaryKey;autoIncrement:false"`
-	Lang   string
-	Offset int
-	Hours  int
-	Next   *time.Time `gorm:"index"`
+	ChatID    int64 `gorm:"primaryKey;autoIncrement:false"`
+	Lang      string
+	Offset    int
+	Hours     int
+	CardCount int        `gorm:"not null;default:3"`
+	Next      *time.Time `gorm:"index"`
 }
 
 type Lesson struct {
-	ChatID   int64  `gorm:"primaryKey;autoIncrement:false"`
-	Lang     string `gorm:"primaryKey"`
-	Day      string
-	Cards    []Message `gorm:"serializer:json"`
-	Examples string
+	ChatID    int64  `gorm:"primaryKey;autoIncrement:false"`
+	Lang      string `gorm:"primaryKey"`
+	Day       string
+	CardCount int       `gorm:"not null;default:3"`
+	Cards     []Message `gorm:"serializer:json"`
+	Examples  string
 }
 
 type Message struct {
